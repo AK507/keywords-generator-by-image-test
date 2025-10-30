@@ -1,0 +1,127 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Image Tagger</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto; background:#f6f7fb; margin:0; padding:24px;}
+.container{max-width:980px; margin:0 auto; background:#fff; border-radius:16px; padding:24px; box-shadow:0 8px 30px rgba(0,0,0,0.06);}
+h1{font-size:22px; margin:0 0 12px 0}
+.grid{display:grid; grid-template-columns:1fr; gap:16px}
+.row{display:grid; grid-template-columns:repeat(auto-fit, minmax(260px,1fr)); gap:16px}
+label{font-weight:600; font-size:14px; margin-bottom:6px; display:block}
+input[type=password], input[type=text], textarea{
+  width:100%; padding:10px 12px; border:1px solid #e5e7eb; border-radius:8px; font-size:14px; background:#fff;
+}
+textarea{min-height:96px; resize:vertical}
+.card{border:1px solid #eef0f4; border-radius:12px; padding:16px}
+button{background:#111827; color:#fff; border:0; padding:10px 16px; border-radius:8px; cursor:pointer; font-weight:600}
+.small{color:#6b7280; font-size:12px}
+pre{white-space:pre-wrap; word-break:break-word; background:#0b1220; color:#d1e7ff; padding:12px; border-radius:8px; font-size:12px}
+.output{background:#0b1220; color:#d1e7ff; padding:12px; border-radius:8px; font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas; font-size:12px}
+hr{border:0; border-top:1px solid #f0f2f7; margin:16px 0}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Image Tagger</h1>
+  <p class="small">Analyze a product image and get clean JSON tags. Works with single images or a CSV of image URLs.</p>
+
+  <div class="row">
+    <div class="card">
+      <label>OpenAI API Key</label>
+      <input id="apiKey" type="password" placeholder="sk-...">
+      <p class="small">Key is used only in this session</p>
+    </div>
+
+    <div class="card">
+      <label>Optional instructions to guide the schema</label>
+      <textarea id="schemaHint" placeholder="For furniture, add seat capacity and upholstery in attributes. For apparel, include sleeve length and neckline."></textarea>
+    </div>
+  </div>
+
+  <hr>
+
+  <div class="row">
+    <div class="card">
+      <label>Analyze one image</label>
+      <input id="imageUrl" type="text" placeholder="https://example.com/image.jpg">
+      <p style="text-align:center; margin:8px 0">or</p>
+      <input id="imageFile" type="file" accept=".jpg,.jpeg,.png,.webp">
+      <div style="margin-top:12px">
+        <button onclick="analyzeOne()">Analyze</button>
+      </div>
+      <div id="oneOut" style="margin-top:12px; display:none">
+        <div class="output" id="oneJson"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <label>Batch via CSV</label>
+      <input id="csvFile" type="file" accept=".csv">
+      <p class="small">CSV must contain a column named <b>image_url</b></p>
+      <div style="margin-top:12px">
+        <button onclick="analyzeCsv()">Process CSV</button>
+      </div>
+      <div id="batchOut" style="margin-top:12px; display:none">
+        <div class="small">Your file will download automatically once complete</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+async function analyzeOne(){
+  const apiKey = document.getElementById('apiKey').value.trim();
+  const schemaHint = document.getElementById('schemaHint').value.trim();
+  const imageUrl = document.getElementById('imageUrl').value.trim();
+  const imageFile = document.getElementById('imageFile').files[0];
+
+  if(!apiKey){ alert('Enter API key'); return; }
+  if(!imageUrl && !imageFile){ alert('Add an image URL or choose a file'); return; }
+
+  const fd = new FormData();
+  fd.append('api_key', apiKey);
+  fd.append('schema_hint', schemaHint);
+  if(imageUrl) fd.append('image_url', imageUrl);
+  if(imageFile) fd.append('image_file', imageFile);
+
+  const res = await fetch('/analyze', { method:'POST', body: fd });
+  const data = await res.json();
+  const outDiv = document.getElementById('oneOut');
+  const pre = document.getElementById('oneJson');
+  outDiv.style.display = 'block';
+  pre.textContent = JSON.stringify(data, null, 2);
+}
+
+async function analyzeCsv(){
+  const apiKey = document.getElementById('apiKey').value.trim();
+  const schemaHint = document.getElementById('schemaHint').value.trim();
+  const csvFile = document.getElementById('csvFile').files[0];
+  if(!apiKey){ alert('Enter API key'); return; }
+  if(!csvFile){ alert('Choose a CSV'); return; }
+
+  const fd = new FormData();
+  fd.append('api_key', apiKey);
+  fd.append('schema_hint', schemaHint);
+  fd.append('csv_file', csvFile);
+
+  const res = await fetch('/analyze_csv', { method:'POST', body: fd });
+  if(res.ok){
+    // trigger download
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'image_tags.csv';
+    document.body.appendChild(a); a.click();
+    a.remove(); window.URL.revokeObjectURL(url);
+    document.getElementById('batchOut').style.display = 'block';
+  }else{
+    const data = await res.json();
+    alert(data.error || 'Failed to process CSV');
+  }
+}
+</script>
+</body>
+</html>
